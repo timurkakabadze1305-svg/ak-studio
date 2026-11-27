@@ -66,9 +66,10 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
   const options = data.catalog.filter((s) => !s.archived || s.id === item?.appointment?.serviceId);
   const service = options.find((s) => s.id === serviceId) ?? null;
   const keepsDuration = mode === 'edit' && item && serviceId === item.appointment?.serviceId;
+  const rawEventDuration = item ? Math.round((item.event.end.getTime() - item.event.start.getTime()) / 60_000) : 0;
   const duration =
     keepsDuration || mode === 'link'
-      ? item ? Math.round((item.event.end.getTime() - item.event.start.getTime()) / 60_000) : 0
+      ? rawEventDuration > 0 ? rawEventDuration : service?.durationMin ?? 0
       : service?.durationMin ?? 0;
   const minutes = parseTime(time);
   const start = minutes === null ? null : atMinutes(day, minutes);
@@ -159,7 +160,7 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
             selected={s.id === serviceId}
             onPress={() => {
               setServiceId(s.id);
-              if (s.currency) setCurrency(s.currency);
+              setCurrency(s.currency);
             }}
           />
         ))}
