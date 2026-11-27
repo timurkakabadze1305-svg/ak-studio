@@ -75,7 +75,8 @@
 - **Закреплённые кнопки сохранения**: обновлён `Screen` (`src/ui/components.tsx`) с учётом `safe-area` и экранной клавиатуры (`visualViewport` в PWA), кнопка сохранения клиента (`AddClientScreen`) и услуги (`ServiceEditScreen`) перенесена в закреплённый футер (наряду с `AppointmentEditScreen`).
 - **Напоминания**: выбор канала (`SMS`, `Telegram`, `WhatsApp`) по умолчанию и на уровне записи, выбор нескольких напоминаний на запись (`За 2 суток`, `За сутки`, `За 3 часа`, `За 2 часа`, `За 1 час`), быстрые пресеты в настройках, беззвучные in-app подсказки «Пора напомнить клиентам» на `CalendarScreen` и честная подсказка про ограничения браузера/PWA.
 - **Удаление и очистка записей**: полное удаление отдельной записи (`AppointmentService.remove`, кнопка «Удалить запись (неявка)»), очистка прошедших записей (`clearPast`) и очистка записей за выбранный день (`clearDay`, без графика выходных).
-- **Проверки**: `npm run icons`, `npm run typecheck` (чисто), `npm test` (301/301), `npm run build:pwa`, `npm run zip:pwa` (`../zapisi-pwa.zip` — 23 файла, 675 426 байт), `npm run smoke:pwa` (все шаги, 0 ошибок в консоли). На GitHub Pages не выкладывалось.
+- **Проверки**: `npm run icons`, `npm run typecheck` (чисто), `npm test` (301/301), `npm run build:pwa` (добавлен `.nojekyll` для `_expo/`), `npm run zip:pwa` (`../zapisi-pwa.zip` — 24 файла, 675 520 байт), `npm run smoke:pwa` (все 11 шагов, 0 ошибок в консоли).
+- **Публикация на GitHub Pages**: инициализирован git в `source/`, создан публичный репозиторий `timurkakabadze1305-svg/ak-studio` (`main` + `gh-pages`), включён GitHub Pages (`https://timurkakabadze1305-svg.github.io/ak-studio/`, HTTPS, статус `built`, HTTP 200 на все ключевые ресурсы PWA).
 
 ## Осталось (нельзя выполнить на этом компьютере без действий владельца)
 - Собрать APK/AAB (нужны JDK 17 + Android SDK либо запуск GitHub Actions).
