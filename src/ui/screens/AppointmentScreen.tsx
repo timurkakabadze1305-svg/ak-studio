@@ -4,6 +4,7 @@ import React from 'react';
 import { CHANNELS } from '../../domain/channels';
 import { formatDateWithWeekday, formatDuration, formatTime } from '../../domain/dates';
 import { REMINDER_PRESETS } from '../../domain/defaults';
+import { buildAppointmentIcs } from '../../domain/ics';
 import { formatPrice } from '../../domain/template';
 import { Badge, Banner, Body, Button, Card, Chip, Chips, Hint, Row, Screen, SectionTitle, Title } from '../components';
 import { useAction, useApp, useScreenData } from '../context';
@@ -36,6 +37,34 @@ export function AppointmentScreen({ navigation, route }: ScreenProps<'Appointmen
   const durationMin = Math.round((event.end.getTime() - event.start.getTime()) / 60_000);
   const options = data.services.filter((s) => !s.archived || s.id === service?.id);
 
+  const exportToCalendarIcs = () => {
+    if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const summary = [client?.name, service?.name].filter(Boolean).join(' - ') || event.title || '\u0417\u0430\u043f\u0438\u0441\u044c AK Studio';
+    const desc = [
+      service?.name ? `\u0423\u0441\u043b\u0443\u0433\u0430: ${service.name}` : '',
+      client?.phone ? `\u0422\u0435\u043b.: ${client.phone}` : '',
+      event.notes || '',
+    ].filter(Boolean).join('\n');
+    const icsContent = buildAppointmentIcs({
+      uid: key,
+      summary,
+      description: desc,
+      start: event.start,
+      end: event.end,
+      allDay: event.allDay,
+    });
+    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ak-studio-${event.start.getFullYear()}${pad(event.start.getMonth() + 1)}${pad(event.start.getDate())}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
   const changeService = (serviceId: string) =>
     run(async () => {
       if (serviceId === service?.id) return;
@@ -54,9 +83,20 @@ export function AppointmentScreen({ navigation, route }: ScreenProps<'Appointmen
     <Screen testID="appointment-screen" onRefresh={refresh}>
       <Title>{formatDateWithWeekday(event.start, services.now())}</Title>
       <SectionTitle>
-        {event.allDay ? 'Весь день' : `${formatTime(event.start)}–${formatTime(event.end)} (${formatDuration(durationMin)})`}
+        {event.allDay
+          ? 'Весь день'
+          : durationMin > 0
+            ? `${formatTime(event.start)}–${formatTime(event.end)} (${formatDuration(durationMin)})`
+            : formatTime(event.start)}
       </SectionTitle>
       {sent ? <Badge tone="success" text="Отправлено" /> : null}
+      <Button
+        variant="secondary"
+        testID="export-ics"
+        title="\u0412 \u043a\u0430\u043b\u0435\u043d\u0434\u0430\u0440\u044c iPhone (.ics)"
+        disabled={busy}
+        onPress={exportToCalendarIcs}
+      />
 
       {client && appointment ? (
         <>

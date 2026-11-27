@@ -42,6 +42,8 @@ interface RawEvent {
   excluded: Wall[];
   recurrenceId: Wall | null;
   cancelled: boolean;
+  tentative: boolean;
+  attendee: string;
 }
 
 export interface IcsCalendar {
@@ -62,6 +64,10 @@ export interface Occurrence {
   /** Событие на весь день или длиннее 20 часов. */
   allDay: boolean;
   cancelled: boolean;
+  /** STATUS:TENTATIVE или неподтверждённый участник (PARTSTAT=TENTATIVE). */
+  tentative?: boolean;
+  /** Имя участника (ATTENDEE;CN=...), если указано и не совпадает с email. */
+  attendee?: string;
 }
 
 const MAX_ITERATIONS = 40_000;
@@ -153,10 +159,28 @@ export function parseIcs(text: string): IcsCalendar {
       calendar.broken += 1;
       return;
     }
-    // Некоторые сервисы кладут номер клиента в «Место»; адрес с другими словами не берётся.
+    // Некоторые сервисы кладут номер или Telegram клиента в «Место»; адрес с другими словами не берётся.
     const location = unescapeText(first('LOCATION')?.value ?? '').trim();
     const phoneOnly = /^(?:тел\.?:?\s*)?\+?[\d\s().-]{10,20}$/i.test(location);
+    const telegramOnly = /^(?:@[A-Za-z][A-Za-z0-9_]{3,31}|(?:https?:\/\/)?(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog)\/[A-Za-z0-9_]+)$/i.test(location);
     const description = unescapeText(first('DESCRIPTION')?.value ?? '').trim();
+    const organizerCn = unescapeText(first('ORGANIZER')?.params.CN ?? '').trim().toLowerCase();
+    const attendees = properties.filter((p) => p.name === 'ATTENDEE');
+    let attendee = '';
+    let hasTentativeAttendee = false;
+    let hasAcceptedAttendee = false;
+    for (const att of attendees) {
+      const partstat = (att.params.PARTSTAT ?? '').toUpperCase();
+      if (partstat === 'TENTATIVE') hasTentativeAttendee = true;
+      if (partstat === 'ACCEPTED') hasAcceptedAttendee = true;
+      if (!attendee) {
+        const cn = unescapeText(att.params.CN ?? '').trim();
+        if (cn && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cn) && cn.toLowerCase() !== organizerCn) {
+          attendee = cn;
+        }
+      }
+    }
+    const status = first('STATUS')?.value.trim().toUpperCase() ?? '';
     const walls = (name: string) =>
       properties
         .filter((p) => p.name === name)
@@ -168,7 +192,7 @@ export function parseIcs(text: string): IcsCalendar {
     calendar.events.push({
       uid: first('UID')?.value.trim() || `no-uid-${hashString(`${summary}|${startProperty!.value}`)}`,
       summary,
-      description: phoneOnly ? [description, location].filter(Boolean).join('\n') : description,
+      description: phoneOnly || telegramOnly ? [description, location].filter(Boolean).join('\n') : description,
       start,
       end: endProperty ? parseWall(endProperty.value, endProperty.params) : null,
       durationMs: first('DURATION') ? parseDuration(first('DURATION')!.value) : null,
@@ -176,7 +200,9 @@ export function parseIcs(text: string): IcsCalendar {
       extra: walls('RDATE'),
       excluded: walls('EXDATE'),
       recurrenceId: recurrence ? parseWall(recurrence.value, recurrence.params) : null,
-      cancelled: first('STATUS')?.value.trim().toUpperCase() === 'CANCELLED',
+      cancelled: status === 'CANCELLED',
+      tentative: status === 'TENTATIVE' || (hasTentativeAttendee && !hasAcceptedAttendee),
+      attendee,
     });
   };
 
@@ -452,6 +478,8 @@ export function expandCalendar(calendar: IcsCalendar, from: Date, to: Date): Occ
       end,
       allDay: event.start.dateOnly || length >= 20 * 60 * 60_000,
       cancelled: event.cancelled,
+      ...(event.tentative ? { tentative: true } : {}),
+      ...(event.attendee ? { attendee: event.attendee } : {}),
     });
   };
 
@@ -483,4 +511,54 @@ export function expandCalendar(calendar: IcsCalendar, from: Date, to: Date): Occ
     if (event.recurrenceId && !used.has(event)) add(event, event.start, `${event.uid}|${wallId(event.recurrenceId)}`);
   }
   return [...result.values()].sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+const esc = (v: string | undefined | null): string =>
+  String(v ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
+const fmtDate = (d: Date): string => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+const fmtLocal = (d: Date): string =>
+  `${fmtDate(d)}T${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
+const fmtUtc = (d: Date): string =>
+  `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}T${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}${pad2(d.getUTCSeconds())}Z`;
+
+export interface AppointmentIcsInput {
+  uid: string;
+  summary: string;
+  description?: string;
+  start: Date;
+  end: Date;
+  allDay?: boolean;
+}
+
+export function buildAppointmentIcs(input: AppointmentIcsInput): string {
+  const startLine = input.allDay
+    ? `DTSTART;VALUE=DATE:${fmtDate(input.start)}`
+    : `DTSTART:${fmtLocal(input.start)}`;
+  const endSafe = input.end.getTime() > input.start.getTime() ? input.end : new Date(input.start.getTime() + 3600000);
+  const endLine = input.allDay
+    ? `DTEND;VALUE=DATE:${fmtDate(new Date(endSafe.getTime() + 86400000))}`
+    : `DTEND:${fmtLocal(endSafe)}`;
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//AK Studio//Appointment//RU',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${esc(input.uid || 'ak-studio-event')}@ak-studio`,
+    `DTSTAMP:${fmtUtc(new Date())}`,
+    startLine,
+    endLine,
+    `SUMMARY:${esc(input.summary || '\u0417\u0430\u043f\u0438\u0441\u044c')}`,
+  ];
+  if (input.description && input.description.trim()) {
+    lines.push(`DESCRIPTION:${esc(input.description.trim())}`);
+  }
+  lines.push('END:VEVENT', 'END:VCALENDAR');
+  return lines.join('\r\n') + '\r\n';
 }
