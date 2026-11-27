@@ -3,7 +3,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNavigationContainerRef, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { useEffect, useState } from 'react';
-import { Platform, Text } from 'react-native';
+import { Platform, Pressable, Text } from 'react-native';
 
 import type { Settings } from '../domain/types';
 import type { AppServices } from '../services/app';
@@ -83,7 +83,23 @@ function Navigator({
 
   return (
     <NavigationContainer ref={navigationRef} theme={THEME} onReady={() => setReady(true)}>
-      <Stack.Navigator screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
+      <Stack.Navigator
+        screenOptions={({ navigation, route }) => ({
+          headerBackButtonDisplayMode: 'minimal',
+          headerLeft: ({ canGoBack }) =>
+            canGoBack && route.name !== 'Tabs' && route.name !== 'Onboarding' ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Назад"
+                hitSlop={10}
+                onPress={() => navigation.goBack()}
+                style={{ paddingHorizontal: 10, paddingVertical: 4, marginRight: 6 }}
+              >
+                <Text style={{ fontSize: 20, color: colors.primary, fontWeight: '600' }}>←</Text>
+              </Pressable>
+            ) : null,
+        })}
+      >
         {!onboarded ? (
           <>
             <Stack.Screen name="Onboarding" component={OnboardingScreen} options={{ title: 'Настройка' }} />

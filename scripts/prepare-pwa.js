@@ -215,13 +215,13 @@ function main() {
         ].join(';');
 
         var label = document.createElement('span');
-        label.textContent = 'оступна новая версия AK Studio';
+        label.textContent = '\u0414\u043e\u0441\u0442\u0443\u043f\u043d\u0430 \u043d\u043e\u0432\u0430\u044f \u0432\u0435\u0440\u0441\u0438\u044f AK Studio';
         label.style.flex = '1';
 
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.id = 'ak-update-btn';
-        btn.textContent = 'бновить';
+        btn.textContent = '\u041e\u0431\u043d\u043e\u0432\u0438\u0442\u044c';
         btn.style.cssText = [
           'border:none',
           'border-radius:8px',
@@ -235,7 +235,7 @@ function main() {
         ].join(';');
         btn.addEventListener('click', function () {
           btn.disabled = true;
-          btn.textContent = 'бновление...';
+          btn.textContent = '\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435...';
           onUpdate();
         });
 
