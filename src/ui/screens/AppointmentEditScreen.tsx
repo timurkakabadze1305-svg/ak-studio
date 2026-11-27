@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { CURRENCIES, type CurrencyCode } from '../../domain/currency';
+import { buildAppointmentIcs } from '../../domain/ics';
 import { addDays, addMinutes, atMinutes, formatDateWithWeekday, formatDuration, formatTime, minutesToTime, parseTime, startOfDay } from '../../domain/dates';
 import { REMINDER_CHANNELS, REMINDER_PRESETS } from '../../domain/defaults';
 import { buildSlots } from '../../domain/slots';
@@ -26,6 +27,8 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
   const [reminderOffsets, setReminderOffsets] = useState<number[]>([]);
   const [day, setDay] = useState(() => startOfDay(date ? new Date(date) : services.now()));
   const [time, setTime] = useState('');
+  const [customDurationText, setCustomDurationText] = useState('');
+  const [customStepText, setCustomStepText] = useState('');
   const [ready, setReady] = useState(mode === 'create');
 
   const { data, reload } = useScreenData(async () => {
@@ -71,13 +74,26 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
     keepsDuration || mode === 'link'
       ? rawEventDuration > 0 ? rawEventDuration : service?.durationMin ?? 0
       : service?.durationMin ?? 0;
-  const minutes = parseTime(time);
+  const parsedCustomDuration = Number.parseInt(customDurationText.replace(/[^0-9]/g, ''), 10);
+  const manualDurationMin =
+    customDurationText.trim() && Number.isFinite(parsedCustomDuration) && parsedCustomDuration > 0 && parsedCustomDuration <= 1440
+      ? parsedCustomDuration
+      : null;
+  const effectiveDurationMin = manualDurationMin ?? duration;
+
+  const parsedCustomStep = Number.parseInt(customStepText.replace(/[^0-9]/g, ''), 10);
+  const effectiveStepMin =
+    customStepText.trim() && Number.isFinite(parsedCustomStep) && parsedCustomStep >= 1 && parsedCustomStep <= 240
+      ? parsedCustomStep
+      : settings.slotStepMin;
+
+    const minutes = parseTime(time);
   const start = minutes === null ? null : atMinutes(day, minutes);
   const events = (dayEvents.data ?? []).map((i) => i.event);
   const slots = buildSlots({
     day,
-    durationMin: duration || settings.slotStepMin,
-    stepMin: settings.slotStepMin,
+    durationMin: effectiveDurationMin || effectiveStepMin,
+    stepMin: effectiveStepMin,
     workStart: settings.workStart,
     workEnd: settings.workEnd,
     events,
@@ -91,6 +107,45 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
     setReminderOffsets((list) =>
       list.includes(offsetMin) ? list.filter((m) => m !== offsetMin) : [...list, offsetMin].sort((a, b) => b - a),
     );
+
+  const syncWithCalendar = () => {
+    if (!start) {
+      throw new UserError('\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0432\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0432\u0440\u0435\u043c\u044f \u0437\u0430\u043f\u0438\u0441\u0438 (или вв\u0435\u0434\u0438\u0442\u0435 ег\u043e в в\u0438\u0434\u0435 ЧЧ:ММ).');
+    }
+    if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return;
+    const selectedClient = data.clients.find((c) => c.id === clientId);
+    const activeDur = effectiveDurationMin || duration || 60;
+    const endDate = addMinutes(start, activeDur);
+    const summary =
+      [selectedClient?.name, service?.name].filter(Boolean).join(' - ') ||
+      item?.event.title ||
+      '\u0417\u0430\u043f\u0438\u0441\u044c AK Studio';
+    const desc = [
+      service?.name ? `\u0423\u0441\u043b\u0443\u0433\u0430: ${service.name}` : '',
+      `\u0414\u043b\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0441\u0442\u044c: ${activeDur} \u043c\u0438\u043d`,
+      selectedClient?.phone ? `\u0422\u0435\u043b.: ${selectedClient.phone}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const icsContent = buildAppointmentIcs({
+      uid: key || `draft-${start.getTime()}`,
+      summary,
+      description: desc,
+      start,
+      end: endDate,
+      allDay: false,
+    });
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ak-studio-${start.getFullYear()}${pad(start.getMonth() + 1)}${pad(start.getDate())}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
 
   const save = () =>
     run(async () => {
@@ -112,13 +167,13 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
       if (moved && start < services.now()) {
         if (!(await confirm('Время уже прошло', 'Сохранить запись задним числом?', 'Сохранить'))) return;
       }
-      const conflicts = await services.appointments.conflicts(start, duration, key);
+      const conflicts = await services.appointments.conflicts(start, effectiveDurationMin || duration, key);
       if (conflicts.length) {
         const list = conflicts.map((e) => `${formatTime(e.start)}–${formatTime(e.end)} ${e.title}`).join('\n');
         if (!(await confirm('Это время занято', `${list}\n\nВсё равно сохранить?`, 'Сохранить'))) return;
       }
       if (mode === 'create') {
-        const eventId = await services.appointments.create({ clientId, serviceId: service.id, start, ...extra });
+        const eventId = await services.appointments.create({ clientId, serviceId: service.id, start, ...(manualDurationMin ? { durationMin: manualDurationMin } : {}), ...extra });
         await refresh();
         navigation.replace('Appointment', { eventKey: eventId });
       } else {
@@ -126,6 +181,7 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
           clientId,
           serviceId: service.id,
           start: moved ? start : undefined,
+          ...(manualDurationMin ? { durationMin: manualDurationMin } : {}),
           ...extra,
         });
         await refresh();
@@ -140,9 +196,16 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
         <View style={{ padding: 12, gap: 4 }}>
           {mode !== 'link' && start && service ? (
             <Hint>
-              {formatDateWithWeekday(start)}, {formatTime(start)}–{formatTime(addMinutes(start, duration))}
+              {formatDateWithWeekday(start)}, {formatTime(start)}–{formatTime(addMinutes(start, effectiveDurationMin || duration))}
             </Hint>
           ) : null}
+          <Button
+            variant="secondary"
+            testID="sync-calendar"
+            title="\u0421\u0438\u043d\u0445\u0440\u043e\u043d\u0438\u0437\u0430\u0446\u0438\u044f \u0441 \u043a\u0430\u043b\u0435\u043d\u0434\u0430\u0440\u0435\u043c"
+            disabled={busy}
+            onPress={() => run(async () => syncWithCalendar())}
+          />
           <Button title="Сохранить запись" testID="save-appointment" disabled={busy} onPress={save} />
         </View>
       }
@@ -250,6 +313,25 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
             keyboardType="numbers-and-punctuation"
             placeholder="14:15"
           />
+          <Field
+            label="\u0412\u0440\u0435\u043c\u044f / \u0434\u043b\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0441\u0442\u044c \u0432\u0440\u0443\u0447\u043d\u0443\u044e (мин)"
+            testID="custom-duration-input"
+            value={customDurationText}
+            onChangeText={setCustomDurationText}
+            keyboardType="number-pad"
+            placeholder={String(duration || settings.slotStepMin || 60)}
+          />
+          <Field
+            label="\u0428\u0430\u0433 \u043c\u0435\u0436\u0434\u0443 \u0437\u0430\u043f\u0438\u0441\u044f\u043c\u0438 \u0432\u0440\u0443\u0447\u043d\u0443\u044e (мин)"
+            testID="custom-step-input"
+            value={customStepText}
+            onChangeText={setCustomStepText}
+            keyboardType="number-pad"
+            placeholder={String(settings.slotStepMin)}
+          />
+          <Hint>
+            {`\u0421\u0435\u0439\u0447\u0430\u0441: д\u043b\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0441\u0442\u044c ${effectiveDurationMin || duration || settings.slotStepMin} мин, ш\u0430\u0433 с\u0435\u0442\u043a\u0438 ${effectiveStepMin} мин.`}
+          </Hint>
           <Card>
             <SectionTitle>Занято в этот день</SectionTitle>
             {!busyList.length ? <Hint>Весь день свободен.</Hint> : null}
