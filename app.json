@@ -1,0 +1,89 @@
+{
+  "expo": {
+    "name": "Zapisi",
+    "slug": "zapisi-klientov",
+    "scheme": "zapisi",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "platforms": ["ios", "android", "web"],
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/icon.png",
+      "name": "AK Studio",
+      "shortName": "AK",
+      "lang": "ru",
+      "themeColor": "#4b57b5",
+      "backgroundColor": "#f5f5f8"
+    },
+    "ios": {
+      "bundleIdentifier": "ru.zapisi.klientov",
+      "buildNumber": "1",
+      "supportsTablet": false,
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "ru",
+        "LSApplicationQueriesSchemes": ["whatsapp", "tg", "viber"],
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "ru.zapisi.klientov",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#4b57b5"
+      },
+      "permissions": [
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR",
+        "android.permission.READ_CONTACTS",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.RECEIVE_BOOT_COMPLETED"
+      ],
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "plugins": [
+      "./plugins/withReleaseR8Rules",
+      [
+        "expo-build-properties",
+        {
+          "android": { "minSdkVersion": 29 },
+          "ios": { "deploymentTarget": "17.0" }
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Приложению нужен календарь, чтобы показывать и создавать записи клиентов.",
+          "remindersPermission": "Приложение не использует «Напоминания»."
+        }
+      ],
+      [
+        "expo-contacts",
+        { "contactsPermission": "Доступ нужен, чтобы заполнить имя и телефон клиента из выбранного контакта." }
+      ],
+      ["expo-notifications", { "enableRemoteNotifications": false }],
+      "expo-background-task",
+      "expo-sqlite",
+      [
+        "expo-share-intent",
+        {
+          "iosShareExtensionName": "ZapisiShare",
+          "iosActivationRules": "SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $a, ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO \"public.vcard\" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO \"public.plain-text\" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO \"public.url\").@count >= 1).@count >= 1",
+          "androidIntentFilters": ["text/*"]
+        }
+      ],
+      "./plugins/withRussianName",
+      "./plugins/withReleaseSigning"
+    ]
+  }
+}

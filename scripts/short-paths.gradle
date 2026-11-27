@@ -1,0 +1,18 @@
+// Windows без поддержки длинных путей: ninja из Android SDK не создаёт объектные файлы с путём длиннее 260 символов.
+// Промежуточные файлы CMake уходят в короткую папку из переменной ATLAS_CXX_DIR (её задаёт build-android.ps1).
+// Настройки Windows и файлы проекта не меняются; готовый APK остаётся в android\app\build\outputs.
+def stagingRoot = System.getenv('ATLAS_CXX_DIR')
+
+if (stagingRoot) {
+    allprojects { module ->
+        ['com.android.application', 'com.android.library'].each { pluginId ->
+            module.pluginManager.withPlugin(pluginId) {
+                module.extensions.getByName('androidComponents').finalizeDsl { dsl ->
+                    def shortName = Integer.toHexString(module.path.hashCode())
+                    dsl.externalNativeBuild.cmake.buildStagingDirectory = new File(stagingRoot, shortName)
+                    dsl.defaultConfig.externalNativeBuild.cmake.arguments.add('-DCMAKE_OBJECT_PATH_MAX=240')
+                }
+            }
+        }
+    }
+}

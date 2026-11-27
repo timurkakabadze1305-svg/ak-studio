@@ -1,0 +1,127 @@
+name: Сборка приложения
+
+# Запуск вручную: вкладка Actions → «Сборка приложения» → Run workflow (или scripts\build-ios-cloud.ps1).
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Что собирать'
+        type: choice
+        options: [all, android, ios]
+        default: all
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Проверка типов и тесты
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  android:
+    name: Android (APK и AAB)
+    needs: check
+    if: inputs.platform != 'ios'
+    runs-on: ubuntu-latest
+    env:
+      # Необязательные секреты репозитория. Без них сборка подписывается отладочным ключом.
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ZAPISI_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ZAPISI_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ZAPISI_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - name: Правила R8 для классов, создаваемых отражением
+        run: |
+          grep -q atlas-r8-keep android/app/proguard-rules.pro || cat scripts/r8-keep.pro >> android/app/proguard-rules.pro
+      - name: Подключить ключ подписи
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.keystore"
+          echo "ZAPISI_KEYSTORE_FILE=$RUNNER_TEMP/upload.keystore" >> "$GITHUB_ENV"
+      - name: Собрать APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Проверить, что R8 не удалил нужные конструкторы
+        run: node scripts/check-r8.js android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zapisi-android-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+      # AAB для Google Play имеет смысл только с вашим ключом.
+      - name: Собрать AAB
+        if: env.KEYSTORE_BASE64 != ''
+        working-directory: android
+        run: ./gradlew bundleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: env.KEYSTORE_BASE64 != ''
+        with:
+          name: zapisi-android-aab
+          path: android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+
+  ios:
+    name: iOS (IPA без подписи)
+    needs: check
+    if: inputs.platform != 'android'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - name: Установить CocoaPods-зависимости
+        working-directory: ios
+        run: pod install
+      - name: Собрать приложение
+        working-directory: ios
+        run: |
+          workspace=$(ls -d *.xcworkspace | head -n 1)
+          scheme="${workspace%.xcworkspace}"
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
+      - name: Проверить настройки собранного приложения
+        run: |
+          app=$(ls -d "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app | head -n 1)
+          plutil -convert json -o "$RUNNER_TEMP/Info.json" "$app/Info.plist"
+          node scripts/check-ios-config.js plist "$RUNNER_TEMP/Info.json"
+      - name: Упаковать IPA
+        run: |
+          mkdir -p Payload
+          cp -R "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app Payload/
+          zip -qry app-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zapisi-ios-unsigned-ipa
+          path: app-unsigned.ipa
+          if-no-files-found: error

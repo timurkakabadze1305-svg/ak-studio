@@ -1,0 +1,22 @@
+node_modules/
+.expo/
+dist/
+coverage/
+# Нативные проекты создаются командой «npm run prebuild»
+android/
+ios/
+expo-env.d.ts
+# Ключи подписи и секреты не должны попадать в репозиторий
+*.keystore
+*.jks
+*.p12
+*.p8
+*.mobileprovision
+.env
+.env.*
+*.log
+.DS_Store
+builds/
+# Сборка PWA и рабочая папка проверки в браузере
+dist-pwa/
+.smoke/
