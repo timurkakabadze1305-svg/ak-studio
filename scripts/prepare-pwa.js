@@ -185,17 +185,102 @@ function main() {
 
   const swScript = `
   <script>
-    if ('serviceWorker' in navigator) {
+    (function () {
+      if (!('serviceWorker' in navigator)) return;
+      var banner = null;
+      var refreshing = false;
+
+      function ensureBanner(onUpdate) {
+        if (banner) return banner;
+        banner = document.createElement('div');
+        banner.id = 'ak-update-banner';
+        banner.setAttribute('role', 'status');
+        banner.style.cssText = [
+          'position:fixed',
+          'left:12px',
+          'right:12px',
+          'bottom:76px',
+          'z-index:9999',
+          'display:flex',
+          'align-items:center',
+          'justify-content:space-between',
+          'gap:12px',
+          'padding:12px 14px',
+          'border-radius:12px',
+          'background:#1f2447',
+          'color:#ffffff',
+          'box-shadow:0 6px 20px rgba(0,0,0,0.28)',
+          'font-family:system-ui,-apple-system,sans-serif',
+          'font-size:14px'
+        ].join(';');
+
+        var label = document.createElement('span');
+        label.textContent = 'оступна новая версия AK Studio';
+        label.style.flex = '1';
+
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'ak-update-btn';
+        btn.textContent = 'бновить';
+        btn.style.cssText = [
+          'border:none',
+          'border-radius:8px',
+          'padding:8px 14px',
+          'background:#6c7bff',
+          'color:#ffffff',
+          'font-weight:600',
+          'font-size:13px',
+          'cursor:pointer',
+          'flex-shrink:0'
+        ].join(';');
+        btn.addEventListener('click', function () {
+          btn.disabled = true;
+          btn.textContent = 'бновление...';
+          onUpdate();
+        });
+
+        banner.appendChild(label);
+        banner.appendChild(btn);
+        document.body.appendChild(banner);
+        return banner;
+      }
+
+      function promptWorker(worker) {
+        if (!worker) return;
+        ensureBanner(function () {
+          worker.postMessage({ type: 'SKIP_WAITING' });
+        });
+      }
+
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('./sw.js').catch(function (err) {
+        navigator.serviceWorker.register('./sw.js').then(function (reg) {
+          if (reg.waiting) {
+            promptWorker(reg.waiting);
+          }
+          reg.addEventListener('updatefound', function () {
+            var installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', function () {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                promptWorker(installing);
+              }
+            });
+          });
+        }).catch(function (err) {
           console.warn('Service Worker не зарегистрирован:', err);
         });
       });
-    }
+    })();
   </script>`;
 
   if (!html.includes('serviceWorker.register')) {
-    html = html.replace('</body>', `${swScript}\n</body>`);
+    html = html.replace('</body>', swScript + '\n</body>');
   }
 
   fs.writeFileSync(indexPath, html, 'utf8');
@@ -251,7 +336,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('./index.html')),
+        .catch(() => caches.match('./index.html').then((r) => r || caches.match('./'))),
     );
     return;
   }

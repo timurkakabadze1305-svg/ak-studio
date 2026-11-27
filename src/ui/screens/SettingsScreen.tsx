@@ -15,6 +15,7 @@ import {
   Badge, Banner, Body, Button, Card, Chip, Chips, Field, Hint, Row, Screen, SectionTitle, Segmented, ToggleRow,
 } from '../components';
 import { useAction, useApp, useScreenData } from '../context';
+import { confirm } from '../dialogs';
 import { BackupPanel } from '../import/BackupPanel';
 import { TransferCard } from '../import/TransferCard';
 import type { RootStackParamList } from '../navigation';
@@ -134,7 +135,14 @@ export function SettingsScreen() {
           />
         </Card>
       ))}
-      <Button variant="secondary" title="+ Напоминание" onPress={() => setRules((list) => [...list, newRuleForm()])} />
+      <Button
+        variant="secondary"
+        title="+ Напоминание"
+        onPress={() => {
+          setRules((list) => [...list, newRuleForm()]);
+          setSaved(false);
+        }}
+      />
       <Chips>
         {[
           { label: '+ За 2 суток', amount: '2', unit: 'day' as const },
@@ -296,6 +304,7 @@ export function SettingsScreen() {
         <Body>AK Studio (AK) · версия 1.0.0</Body>
         <Body>Разработчик: Тимур Какабадзе</Body>
         <Body>Телефон: +995593169580</Body>
+        <Body testID="about-gift-note">тот проект сделан Тимуром в подарок любимой супруге лёне — мастеру маникюра и педикюра (в будущем подологу), чтобы ей было удобнее вести записи. риложением может свободно пользоваться любой желающий.</Body>
         <Row>
           <Button
             compact
@@ -304,6 +313,42 @@ export function SettingsScreen() {
             onPress={() => run(() => services.messenger.call('+995593169580'))}
           />
         </Row>
+      </Card>
+
+      <SectionTitle>Обучение импорта</SectionTitle>
+      <Card testID="import-memory-card">
+        <Body>
+          {`Запомнено: имён — ${settings.importMemory.personNames.length}, клиентов — ${settings.importMemory.includedTitles.length}, исключений — ${settings.importMemory.ignoredTitles.length}.`}
+        </Body>
+        <Hint>Решения из предпросмотра календаря сохраняются здесь и помогают точнее разбирать следующие импорты.</Hint>
+        {settings.importMemory.personNames.length +
+          settings.importMemory.includedTitles.length +
+          settings.importMemory.ignoredTitles.length >
+        0 ? (
+          <Button
+            compact
+            variant="danger"
+            testID="reset-import-memory"
+            title="Сбросить память импорта"
+            disabled={busy}
+            onPress={() =>
+              run(async () => {
+                const ok = await confirm(
+                  'Сбросить память импорта?',
+                  'Запомненные имена и правила отбора календаря будут очищены. Существующие клиенты и записи не изменятся.',
+                  'Сбросить',
+                  true,
+                );
+                if (!ok) return;
+                const current = await services.store.getSettings();
+                await saveSettings({
+                  ...current,
+                  importMemory: { personNames: [], includedTitles: [], ignoredTitles: [] },
+                });
+              })
+            }
+          />
+        ) : null}
       </Card>
     </Screen>
   );
