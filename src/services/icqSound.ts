@@ -49,63 +49,56 @@ export function playIcqSound(): void {
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     const now = ctx.currentTime;
 
-    // Слог 1 ("А-"): короткий мягкий подъём
+    // Слог 1 ("А-"): короткий упругий подъём
     const osc1 = ctx.createOscillator();
-    const f1a = ctx.createBiquadFilter();
-    const f1b = ctx.createBiquadFilter();
+    const sub1 = ctx.createOscillator();
+    const lp1 = ctx.createBiquadFilter();
     const gain1 = ctx.createGain();
-    osc1.type = 'sawtooth';
-    osc1.frequency.setValueAtTime(540, now);
-    osc1.frequency.exponentialRampToValueAtTime(690, now + 0.115);
-    f1a.type = 'bandpass';
-    f1a.frequency.setValueAtTime(820, now);
-    f1a.frequency.exponentialRampToValueAtTime(1020, now + 0.115);
-    f1a.Q.setValueAtTime(3.4, now);
-    f1b.type = 'bandpass';
-    f1b.frequency.setValueAtTime(1320, now);
-    f1b.frequency.exponentialRampToValueAtTime(1650, now + 0.115);
-    f1b.Q.setValueAtTime(3.2, now);
-    gain1.gain.setValueAtTime(0.0008, now);
-    gain1.gain.linearRampToValueAtTime(0.32, now + 0.02);
-    gain1.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
-    osc1.connect(f1a);
-    osc1.connect(f1b);
-    f1a.connect(gain1);
-    f1b.connect(gain1);
+    osc1.type = 'triangle';
+    osc1.frequency.setValueAtTime(460, now);
+    osc1.frequency.exponentialRampToValueAtTime(610, now + 0.095);
+    sub1.type = 'sine';
+    sub1.frequency.setValueAtTime(920, now);
+    sub1.frequency.exponentialRampToValueAtTime(1220, now + 0.095);
+    lp1.type = 'lowpass';
+    lp1.frequency.setValueAtTime(1650, now);
+    lp1.frequency.exponentialRampToValueAtTime(1900, now + 0.095);
+    lp1.Q.setValueAtTime(1.8, now);
+    gain1.gain.setValueAtTime(0.001, now);
+    gain1.gain.linearRampToValueAtTime(0.35, now + 0.015);
+    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.105);
+    osc1.connect(lp1);
+    sub1.connect(lp1);
+    lp1.connect(gain1);
     gain1.connect(ctx.destination);
     osc1.start(now);
-    osc1.stop(now + 0.135);
+    sub1.start(now);
+    osc1.stop(now + 0.11);
+    sub1.stop(now + 0.11);
 
-    // Слог 2 ("-оу!"): открытый вокальный спад с округлением
-    const t2 = now + 0.125;
+    // Слог 2 ("-оу!"): подхват и округлый спад вниз
+    const t2 = now + 0.105;
     const osc2 = ctx.createOscillator();
-    const f2a = ctx.createBiquadFilter();
-    const f2b = ctx.createBiquadFilter();
+    const formant2 = ctx.createBiquadFilter();
     const gain2 = ctx.createGain();
     osc2.type = 'sawtooth';
-    osc2.frequency.setValueAtTime(655, t2);
-    osc2.frequency.exponentialRampToValueAtTime(435, t2 + 0.23);
-    f2a.type = 'bandpass';
-    f2a.frequency.setValueAtTime(760, t2);
-    f2a.frequency.exponentialRampToValueAtTime(520, t2 + 0.23);
-    f2a.Q.setValueAtTime(3.6, t2);
-    f2b.type = 'bandpass';
-    f2b.frequency.setValueAtTime(1280, t2);
-    f2b.frequency.exponentialRampToValueAtTime(840, t2 + 0.23);
-    f2b.Q.setValueAtTime(3.0, t2);
-    gain2.gain.setValueAtTime(0.0008, t2);
-    gain2.gain.linearRampToValueAtTime(0.36, t2 + 0.022);
-    gain2.gain.exponentialRampToValueAtTime(0.0008, t2 + 0.255);
-    osc2.connect(f2a);
-    osc2.connect(f2b);
-    f2a.connect(gain2);
-    f2b.connect(gain2);
+    osc2.frequency.setValueAtTime(530, t2);
+    osc2.frequency.linearRampToValueAtTime(625, t2 + 0.04);
+    osc2.frequency.exponentialRampToValueAtTime(345, t2 + 0.23);
+    formant2.type = 'bandpass';
+    formant2.frequency.setValueAtTime(920, t2);
+    formant2.frequency.exponentialRampToValueAtTime(540, t2 + 0.23);
+    formant2.Q.setValueAtTime(2.2, t2);
+    gain2.gain.setValueAtTime(0.001, t2);
+    gain2.gain.linearRampToValueAtTime(0.42, t2 + 0.02);
+    gain2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.245);
+    osc2.connect(formant2);
+    formant2.connect(gain2);
     gain2.connect(ctx.destination);
     osc2.start(t2);
-    osc2.stop(t2 + 0.265);
+    osc2.stop(t2 + 0.255);
   } catch {}
 }
-
 const NOTIFIED_KEY = 'ak_studio_icq_notified_v1';
 
 function loadNotifiedSet(): Set<string> {
