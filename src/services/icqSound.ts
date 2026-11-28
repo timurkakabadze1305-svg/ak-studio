@@ -1,4 +1,4 @@
-/** Синтез сигнала в стиле ICQ через Web Audio API и проверка напоминаний в открытом приложении. */
+/** Синтез сигнала в стиле ICQ через Web Audio API и проверка напоминаний каждые 15 сек. */
 import type { AppServices } from './app';
 
 let audioCtx: AudioContext | null = null;
@@ -41,38 +41,68 @@ export function installIcqGestureUnlock(): () => void {
   };
 }
 
-/** Двухнотный сигнал в стиле ICQ. */
+/** Характерный двухсложный сигнал "о-оу!" в стиле ICQ. */
 export function playIcqSound(): void {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     const now = ctx.currentTime;
+
+    // Слог 1 ("О-"): мягкий подъём тона с формантным фильтром
     const osc1 = ctx.createOscillator();
+    const harm1 = ctx.createOscillator();
+    const filter1 = ctx.createBiquadFilter();
     const gain1 = ctx.createGain();
-    osc1.type = 'triangle';
-    osc1.frequency.setValueAtTime(520, now);
-    osc1.frequency.exponentialRampToValueAtTime(640, now + 0.11);
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(490, now);
+    osc1.frequency.exponentialRampToValueAtTime(670, now + 0.12);
+    harm1.type = 'sine';
+    harm1.frequency.setValueAtTime(980, now);
+    harm1.frequency.exponentialRampToValueAtTime(1340, now + 0.12);
+    filter1.type = 'bandpass';
+    filter1.frequency.setValueAtTime(1150, now);
+    filter1.frequency.exponentialRampToValueAtTime(1550, now + 0.12);
+    filter1.Q.setValueAtTime(2.6, now);
     gain1.gain.setValueAtTime(0.001, now);
-    gain1.gain.linearRampToValueAtTime(0.18, now + 0.02);
-    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-    osc1.connect(gain1);
+    gain1.gain.linearRampToValueAtTime(0.24, now + 0.025);
+    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.145);
+    osc1.connect(filter1);
+    harm1.connect(filter1);
+    filter1.connect(gain1);
     gain1.connect(ctx.destination);
     osc1.start(now);
+    harm1.start(now);
     osc1.stop(now + 0.15);
-    const t2 = now + 0.15;
+    harm1.stop(now + 0.15);
+
+    // Слог 2 ("-оу!"): характерный нисходящий изгиб
+    const t2 = now + 0.145;
     const osc2 = ctx.createOscillator();
+    const harm2 = ctx.createOscillator();
+    const filter2 = ctx.createBiquadFilter();
     const gain2 = ctx.createGain();
-    osc2.type = 'triangle';
-    osc2.frequency.setValueAtTime(680, t2);
-    osc2.frequency.exponentialRampToValueAtTime(420, t2 + 0.22);
+    osc2.type = 'sawtooth';
+    osc2.frequency.setValueAtTime(710, t2);
+    osc2.frequency.exponentialRampToValueAtTime(385, t2 + 0.24);
+    harm2.type = 'sine';
+    harm2.frequency.setValueAtTime(1420, t2);
+    harm2.frequency.exponentialRampToValueAtTime(770, t2 + 0.24);
+    filter2.type = 'bandpass';
+    filter2.frequency.setValueAtTime(1600, t2);
+    filter2.frequency.exponentialRampToValueAtTime(720, t2 + 0.24);
+    filter2.Q.setValueAtTime(2.8, t2);
     gain2.gain.setValueAtTime(0.001, t2);
-    gain2.gain.linearRampToValueAtTime(0.22, t2 + 0.025);
-    gain2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.25);
-    osc2.connect(gain2);
+    gain2.gain.linearRampToValueAtTime(0.28, t2 + 0.025);
+    gain2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.27);
+    osc2.connect(filter2);
+    harm2.connect(filter2);
+    filter2.connect(gain2);
     gain2.connect(ctx.destination);
     osc2.start(t2);
-    osc2.stop(t2 + 0.26);
+    harm2.start(t2);
+    osc2.stop(t2 + 0.28);
+    harm2.stop(t2 + 0.28);
   } catch {}
 }
 

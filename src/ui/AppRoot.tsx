@@ -24,34 +24,85 @@ import { ServicesScreen } from './screens/ServicesScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { colors } from './theme';
 
-const DAILY_SNAPSHOT_KEY = 'ak_studio_daily_snapshot_v1';
+const SILENT_SNAPSHOT_KEY = 'ak_studio_silent_snapshot_v2';
 const LAST_FILE_BACKUP_KEY = 'ak_studio_last_file_backup_v1';
 
-async function runDailySnapshotAndPersist(services: AppServices): Promise<void> {
+interface SilentSnapshotData {
+  savedAt: number;
+  clients: unknown[];
+  services: unknown[];
+  agendaItems: unknown[];
+}
+
+function readSilentSnapshot(): SilentSnapshotData | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(SILENT_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SilentSnapshotData;
+    if (!parsed || typeof parsed.savedAt !== 'number') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function autoRestoreIfStoreEmpty(services: AppServices): Promise<boolean> {
+  try {
+    const snap = readSilentSnapshot();
+    if (!snap) return false;
+    const hasSnapData =
+      (Array.isArray(snap.clients) && snap.clients.length > 0) ||
+      (Array.isArray(snap.services) && snap.services.length > 0) ||
+      (Array.isArray(snap.agendaItems) && snap.agendaItems.length > 0);
+    if (!hasSnapData) return false;
+
+    const [currentClients, currentServices] = await Promise.all([
+      services.store.listClients(),
+      services.store.listServices(),
+    ]);
+    if (currentClients.length > 0 || currentServices.length > 0) return false;
+
+    const storeAny = services.store as unknown as Record<string, unknown>;
+    if (typeof storeAny.importSnapshot === 'function') {
+      await (storeAny.importSnapshot as (d: SilentSnapshotData) => Promise<void>)(snap);
+      return true;
+    }
+    if (typeof storeAny.restore === 'function') {
+      await (storeAny.restore as (d: SilentSnapshotData) => Promise<void>)(snap);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function runSilentAutoBackup(services: AppServices): Promise<void> {
   try {
     if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.persist === 'function') {
       await navigator.storage.persist().catch(() => false);
     }
     if (typeof localStorage === 'undefined') return;
-    const raw = localStorage.getItem(DAILY_SNAPSHOT_KEY);
+    const now = services.now();
     const nowMs = Date.now();
-    let shouldSave = true;
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw) as { savedAt?: number };
-        if (parsed.savedAt && nowMs - parsed.savedAt < 23 * 3600 * 1000) shouldSave = false;
-      } catch { shouldSave = true; }
-    }
-    if (!shouldSave) return;
-    const [clients, catalog, settings] = await Promise.all([
+    const [clients, catalog, agendaItems] = await Promise.all([
       services.store.listClients(),
       services.store.listServices(),
-      services.store.getSettings(),
+      services.agenda.list(new Date(now.getTime() - 30 * 86_400_000), new Date(now.getTime() + 180 * 86_400_000)).catch(() => []),
     ]);
-    localStorage.setItem(DAILY_SNAPSHOT_KEY, JSON.stringify({
+    const prev = readSilentSnapshot();
+    const currentTotal = clients.length + catalog.length + agendaItems.length;
+    const prevTotal = prev ? (prev.clients?.length || 0) + (prev.services?.length || 0) + (prev.agendaItems?.length || 0) : 0;
+    if (currentTotal === 0 && prevTotal > 0) return;
+
+    const snapshot: SilentSnapshotData = {
       savedAt: nowMs,
-      payload: JSON.stringify({ version: 1, savedAt: nowMs, settingsLastBackupAt: settings.lastBackupAt, clients, services: catalog }),
-    }));
+      clients,
+      services: catalog,
+      agendaItems,
+    };
+    localStorage.setItem(SILENT_SNAPSHOT_KEY, JSON.stringify(snapshot));
   } catch {}
 }
 
@@ -65,17 +116,32 @@ function shouldShowBackupPrompt(): boolean {
 
 async function exportBackupFileNow(services: AppServices): Promise<void> {
   if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return;
-  const [clients, catalog, settings] = await Promise.all([
+  const now = services.now();
+  const [clients, catalog, settings, agendaItems] = await Promise.all([
     services.store.listClients(),
     services.store.listServices(),
     services.store.getSettings(),
+    services.agenda.list(new Date(now.getTime() - 30 * 86_400_000), new Date(now.getTime() + 180 * 86_400_000)).catch(() => []),
   ]);
-  const json = JSON.stringify({ app: 'AK Studio', exportedAt: new Date().toISOString(), settings, clients, services: catalog }, null, 2);
+  const json = JSON.stringify({
+    app: 'AK Studio',
+    exportedAt: new Date().toISOString(),
+    settings,
+    clients,
+    services: catalog,
+    agendaItems,
+  }, null, 2);
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   const d = new Date();
-  const stamp = String(d.getFullYear()) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  const stamp =
+    String(d.getFullYear()) +
+    String(d.getMonth() + 1).padStart(2, '0') +
+    String(d.getDate()).padStart(2, '0') +
+    '-' +
+    String(d.getHours()).padStart(2, '0') +
+    String(d.getMinutes()).padStart(2, '0');
   a.href = url;
   a.download = 'ak-studio-backup-' + stamp + '.json';
   document.body.appendChild(a);
@@ -89,22 +155,33 @@ async function exportBackupFileNow(services: AppServices): Promise<void> {
 
 function GuardianOverlay({ services }: { services: AppServices }) {
   const [showBackupBtn, setShowBackupBtn] = useState(false);
-  const syncGuards = useCallback(() => {
-    runDailySnapshotAndPersist(services).then(() => setShowBackupBtn(shouldShowBackupPrompt()));
+  const { refresh } = useApp();
+
+  const tickGuards = useCallback(async () => {
+    await runSilentAutoBackup(services);
+    setShowBackupBtn(shouldShowBackupPrompt());
+    await checkDueRemindersAndRing(services);
   }, [services]);
+
   useEffect(() => {
     const cleanupUnlock = installIcqGestureUnlock();
-    syncGuards();
-    checkDueRemindersAndRing(services);
-    const timer = setInterval(() => { checkDueRemindersAndRing(services); syncGuards(); }, 20000);
-    const onFocus = () => { syncGuards(); checkDueRemindersAndRing(services); };
+    let active = true;
+    (async () => {
+      const restored = await autoRestoreIfStoreEmpty(services);
+      if (restored && active) await refresh();
+      if (active) await tickGuards();
+    })();
+    const timer = setInterval(() => { tickGuards(); }, 15000);
+    const onFocus = () => { tickGuards(); };
     if (typeof window !== 'undefined') window.addEventListener('focus', onFocus);
     return () => {
+      active = false;
       clearInterval(timer);
       cleanupUnlock();
       if (typeof window !== 'undefined') window.removeEventListener('focus', onFocus);
     };
-  }, [services, syncGuards]);
+  }, [services, tickGuards, refresh]);
+
   if (!showBackupBtn) return null;
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top: 10, left: 12, right: 12, zIndex: 999, alignItems: 'flex-end' }}>
