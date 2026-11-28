@@ -1,8 +1,8 @@
 /* Service Worker для офлайн-работы PWA «AK Studio» (без CDN). */
-const CACHE_NAME = 'ak-studio-pwa-3e9a82e5fd22';
+const CACHE_NAME = 'ak-studio-pwa-9275b4090588';
 const PRECACHE_URLS = [
   "./",
-  "./_expo/static/js/web/index-f123135aba0a42e137118c235e2a97cd.js",
+  "./_expo/static/js/web/index-66e45a0db2c088d1d760a7211e13d4be.js",
   "./assets/node_modules/@react-navigation/elements/lib/module/assets/back-icon-mask.0a328cd9c1afd0afe8e3b1ec5165b1b4.png",
   "./assets/node_modules/@react-navigation/elements/lib/module/assets/back-icon.35ba0eaec5a4f5ed12ca16fabeae451d.png",
   "./assets/node_modules/@react-navigation/elements/lib/module/assets/clear-icon.c94f6478e7ae0cdd9f15de1fcb9e5e55.png",
@@ -39,6 +39,12 @@ self.addEventListener('activate', (event) => {
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('fetch', (event) => {
