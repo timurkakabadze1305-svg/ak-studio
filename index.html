@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <title>AK Studio</title>
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  <meta name="theme-color" content="#4b57b5">
+<link rel="icon" type="image/png" href="./icons/favicon-32.png" />  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="AK" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+</head>
+
+  <body>
+    <!-- Use static rendering with Expo Router to support running without JavaScript. -->
+    <noscript>Для работы приложения «AK Studio» включите JavaScript в браузере.</noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"></div>
+  <script src="./_expo/static/js/web/index-f123135aba0a42e137118c235e2a97cd.js" defer></script>
+
+  <script>
+    (function () {
+      if (!('serviceWorker' in navigator)) return;
+      var banner = null;
+      var refreshing = false;
+
+      function ensureBanner(onUpdate) {
+        if (banner) return banner;
+        banner = document.createElement('div');
+        banner.id = 'ak-update-banner';
+        banner.setAttribute('role', 'status');
+        banner.style.cssText = [
+          'position:fixed',
+          'left:12px',
+          'right:12px',
+          'bottom:76px',
+          'z-index:9999',
+          'display:flex',
+          'align-items:center',
+          'justify-content:space-between',
+          'gap:12px',
+          'padding:12px 14px',
+          'border-radius:12px',
+          'background:#1f2447',
+          'color:#ffffff',
+          'box-shadow:0 6px 20px rgba(0,0,0,0.28)',
+          'font-family:system-ui,-apple-system,sans-serif',
+          'font-size:14px'
+        ].join(';');
+
+        var label = document.createElement('span');
+        label.textContent = 'Доступна новая версия AK Studio';
+        label.style.flex = '1';
+
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'ak-update-btn';
+        btn.textContent = 'Обновить';
+        btn.style.cssText = [
+          'border:none',
+          'border-radius:8px',
+          'padding:8px 14px',
+          'background:#6c7bff',
+          'color:#ffffff',
+          'font-weight:600',
+          'font-size:13px',
+          'cursor:pointer',
+          'flex-shrink:0'
+        ].join(';');
+        btn.addEventListener('click', function () {
+          btn.disabled = true;
+          btn.textContent = 'Обновление...';
+          onUpdate();
+        });
+
+        banner.appendChild(label);
+        banner.appendChild(btn);
+        document.body.appendChild(banner);
+        return banner;
+      }
+
+      function promptWorker(worker) {
+        if (!worker) return;
+        ensureBanner(function () {
+          worker.postMessage({ type: 'SKIP_WAITING' });
+        });
+      }
+
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').then(function (reg) {
+          if (reg.waiting) {
+            promptWorker(reg.waiting);
+          }
+          reg.addEventListener('updatefound', function () {
+            var installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', function () {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                promptWorker(installing);
+              }
+            });
+          });
+        }).catch(function (err) {
+          console.warn('Service Worker не зарегистрирован:', err);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
