@@ -253,7 +253,7 @@ export async function checkDueRemindersAndRing(services: AppServices): Promise<b
               kind: 'master',
               eventKey,
               title: 'Скоро запись: ' + timeStr + ' — ' + clientName,
-              subtitle: 'ерез ' + String(offsetMin) + ' мин' + serviceName,
+              subtitle: 'Через ' + String(offsetMin) + ' мин' + serviceName,
               offsetMin,
               triggeredAt: nowMs,
             });

@@ -246,7 +246,7 @@ function GuardianOverlay({ services }: { services: AppServices }) {
               onPress={() => dismissDueReminder(topAlert.id)}
               style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.14)' }}
             >
-              <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '600' }}>онятно</Text>
+              <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '600' }}>Понятно</Text>
             </Pressable>
           </View>
         </View>
