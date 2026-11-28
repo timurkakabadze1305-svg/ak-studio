@@ -210,31 +210,25 @@ export async function checkDueRemindersAndRing(services: AppServices): Promise<b
     let triggered = false;
 
     const enabledRules = Array.isArray(settings.reminderRules)
-      ? settings.reminderRules.filter((r) => Boolean((r as { enabled?: boolean }).enabled))
+      ? settings.reminderRules.filter((r) => Boolean(r.enabled))
       : [];
 
     const clientOffsets = enabledRules
-      .filter((r) => {
-        const rec = r as unknown as Record<string, unknown>;
-        return rec.kind === 'client' || rec.target === 'client' || rec.channel === 'client';
-      })
-      .map(ruleToMinutes)
+      .filter((r) => r.kind === 'client')
+      .map((r) => ruleToMinutes(r))
       .filter((m) => m > 0);
 
     const masterOffsets = enabledRules
-      .filter((r) => {
-        const rec = r as unknown as Record<string, unknown>;
-        return rec.kind === 'master' || rec.target === 'master' || !rec.kind;
-      })
-      .map(ruleToMinutes)
+      .filter((r) => r.kind === 'master')
+      .map((r) => ruleToMinutes(r))
       .filter((m) => m > 0);
 
-    const effectiveMasterOffsets =
-      itemOffsetsOrDefault(masterOffsets, [60]);
-    const effectiveClientOffsets =
-      clientOffsets.length > 0 ? clientOffsets : [1440];
+    const effectiveMasterOffsets = masterOffsets.length > 0 ? masterOffsets : [60];
+    const effectiveClientOffsets = clientOffsets.length > 0 ? clientOffsets : [1440];
 
     for (const item of items) {
+      const eventKey = item.event.id || item.appointment?.uid || '';
+      if (!eventKey) continue;
       const startMs = item.event.start.getTime();
       const timeStr = formatTimeHm(item.event.start);
       const clientName = item.client?.name || item.event.title || 'лиент';
@@ -250,14 +244,14 @@ export async function checkDueRemindersAndRing(services: AppServices): Promise<b
         const triggerMs = startMs - offsetMin * 60_000;
         const diffMs = nowMs - triggerMs;
         if (diffMs >= 0 && diffMs <= 120_000) {
-          const tag = 'master:' + item.event.key + ':' + String(offsetMin) + ':' + String(triggerMs);
+          const tag = 'master:' + eventKey + ':' + String(offsetMin) + ':' + String(triggerMs);
           if (!notified.has(tag)) {
             notified.add(tag);
             triggered = true;
             newlyAdded.push({
               id: tag,
               kind: 'master',
-              eventKey: item.event.key,
+              eventKey,
               title: 'Скоро запись: ' + timeStr + ' — ' + clientName,
               subtitle: 'ерез ' + String(offsetMin) + ' мин' + serviceName,
               offsetMin,
@@ -267,27 +261,24 @@ export async function checkDueRemindersAndRing(services: AppServices): Promise<b
         }
       }
 
-      // 2) апоминание клиенту (если ещё не отправлено)
-      const alreadySent = Boolean(item.appointment?.reminderSentAt);
-      if (!alreadySent) {
-        for (const offsetMin of effectiveClientOffsets) {
-          const triggerMs = startMs - offsetMin * 60_000;
-          const diffMs = nowMs - triggerMs;
-          if (diffMs >= 0 && diffMs <= 120_000) {
-            const tag = 'client:' + item.event.key + ':' + String(offsetMin) + ':' + String(triggerMs);
-            if (!notified.has(tag)) {
-              notified.add(tag);
-              triggered = true;
-              newlyAdded.push({
-                id: tag,
-                kind: 'client',
-                eventKey: item.event.key,
-                title: 'апомнить клиенту: ' + clientName,
-                subtitle: 'апись в ' + timeStr + serviceName,
-                offsetMin,
-                triggeredAt: nowMs,
-              });
-            }
+      // 2) апоминание клиенту
+      for (const offsetMin of effectiveClientOffsets) {
+        const triggerMs = startMs - offsetMin * 60_000;
+        const diffMs = nowMs - triggerMs;
+        if (diffMs >= 0 && diffMs <= 120_000) {
+          const tag = 'client:' + eventKey + ':' + String(offsetMin) + ':' + String(triggerMs);
+          if (!notified.has(tag)) {
+            notified.add(tag);
+            triggered = true;
+            newlyAdded.push({
+              id: tag,
+              kind: 'client',
+              eventKey,
+              title: 'апомнить клиенту: ' + clientName,
+              subtitle: 'апись в ' + timeStr + serviceName,
+              offsetMin,
+              triggeredAt: nowMs,
+            });
           }
         }
       }
@@ -309,8 +300,4 @@ export async function checkDueRemindersAndRing(services: AppServices): Promise<b
   } catch {
     return false;
   }
-}
-
-function itemOffsetsOrDefault(list: number[], fallback: number[]): number[] {
-  return list.length > 0 ? list : fallback;
 }

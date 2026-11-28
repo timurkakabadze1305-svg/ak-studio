@@ -7,7 +7,13 @@ import { Platform, Pressable, Text, View } from 'react-native';
 
 import type { Settings } from '../domain/types';
 import type { AppServices } from '../services/app';
-import { checkDueRemindersAndRing, installIcqGestureUnlock } from '../services/icqSound';
+import {
+  checkDueRemindersAndRing,
+  dismissDueReminder,
+  installIcqGestureUnlock,
+  subscribeDueReminders,
+  type DueReminderAlert,
+} from '../services/icqSound';
 import { AppProvider, useApp } from './context';
 import type { PendingRoute, RootStackParamList, TabParamList } from './navigation';
 import { AddClientScreen } from './screens/AddClientScreen';
@@ -155,6 +161,7 @@ async function exportBackupFileNow(services: AppServices): Promise<void> {
 
 function GuardianOverlay({ services }: { services: AppServices }) {
   const [showBackupBtn, setShowBackupBtn] = useState(false);
+  const [alerts, setAlerts] = useState<DueReminderAlert[]>([]);
   const { refresh } = useApp();
 
   const tickGuards = useCallback(async () => {
@@ -162,6 +169,10 @@ function GuardianOverlay({ services }: { services: AppServices }) {
     setShowBackupBtn(shouldShowBackupPrompt());
     await checkDueRemindersAndRing(services);
   }, [services]);
+
+  useEffect(() => {
+    return subscribeDueReminders(setAlerts);
+  }, []);
 
   useEffect(() => {
     const cleanupUnlock = installIcqGestureUnlock();
@@ -173,24 +184,77 @@ function GuardianOverlay({ services }: { services: AppServices }) {
     })();
     const timer = setInterval(() => { tickGuards(); }, 15000);
     const onFocus = () => { tickGuards(); };
-    if (typeof window !== 'undefined') window.addEventListener('focus', onFocus);
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        tickGuards();
+      }
+    };
+    const onPageShow = () => { tickGuards(); };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', onFocus);
+      window.addEventListener('pageshow', onPageShow);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
     return () => {
       active = false;
       clearInterval(timer);
       cleanupUnlock();
-      if (typeof window !== 'undefined') window.removeEventListener('focus', onFocus);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', onFocus);
+        window.removeEventListener('pageshow', onPageShow);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
     };
   }, [services, tickGuards, refresh]);
 
-  if (!showBackupBtn) return null;
+  const topAlert = alerts[0] || null;
+  if (!showBackupBtn && !topAlert) return null;
+
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', top: 10, left: 12, right: 12, zIndex: 999, alignItems: 'flex-end' }}>
-      <Pressable testID="floating-backup-reminder" onPress={async () => { await exportBackupFileNow(services); setShowBackupBtn(false); }} style={{ backgroundColor: '#1f2447', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20 }}>
-        <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '600' }}>{"Сделай бэкап"}</Text>
-      </Pressable>
+    <View pointerEvents="box-none" style={{ position: 'absolute', top: 10, left: 12, right: 12, zIndex: 999, gap: 8 }}>
+      {showBackupBtn ? (
+        <View style={{ alignItems: 'flex-end' }}>
+          <Pressable
+            testID="floating-backup-reminder"
+            onPress={async () => { await exportBackupFileNow(services); setShowBackupBtn(false); }}
+            style={{ backgroundColor: '#1f2447', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20 }}
+          >
+            <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '600' }}>Сделай бэкап</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {topAlert ? (
+        <View
+          testID="icq-reminder-banner"
+          style={{
+            backgroundColor: topAlert.kind === 'client' ? '#16294a' : '#261b47',
+            borderRadius: 16,
+            padding: 12,
+            borderWidth: 1,
+            borderColor: 'rgba(255,255,255,0.16)',
+            gap: 4,
+          }}
+        >
+          <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '700' }}>{topAlert.title}</Text>
+          <Text style={{ color: '#d8def5', fontSize: 12 }}>{topAlert.subtitle}</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 }}>
+            <Pressable
+              onPress={() => dismissDueReminder(topAlert.id)}
+              style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.14)' }}
+            >
+              <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '600' }}>онятно</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
+
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<TabParamList>();
 
