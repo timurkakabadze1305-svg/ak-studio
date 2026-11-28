@@ -186,7 +186,7 @@ function GuardianOverlay({ services }: { services: AppServices }) {
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top: 10, left: 12, right: 12, zIndex: 999, alignItems: 'flex-end' }}>
       <Pressable testID="floating-backup-reminder" onPress={async () => { await exportBackupFileNow(services); setShowBackupBtn(false); }} style={{ backgroundColor: '#1f2447', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20 }}>
-        <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '600' }}>{"\u0421\u0434\u0435\u043b\u0430\u0439 \u0431\u044d\u043a\u0430\u043f"}</Text>
+        <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '600' }}>{"Сделай бэкап"}</Text>
       </Pressable>
     </View>
   );

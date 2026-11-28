@@ -40,10 +40,10 @@ export function AppointmentScreen({ navigation, route }: ScreenProps<'Appointmen
   const exportToCalendarIcs = () => {
     if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return;
     const pad = (n: number) => String(n).padStart(2, '0');
-    const summary = [client?.name, service?.name].filter(Boolean).join(' - ') || event.title || '\u0417\u0430\u043f\u0438\u0441\u044c AK Studio';
+    const summary = [client?.name, service?.name].filter(Boolean).join(' - ') || event.title || 'Запись AK Studio';
     const desc = [
-      service?.name ? `\u0423\u0441\u043b\u0443\u0433\u0430: ${service.name}` : '',
-      client?.phone ? `\u0422\u0435\u043b.: ${client.phone}` : '',
+      service?.name ? `Услуга: ${service.name}` : '',
+      client?.phone ? `Тел.: ${client.phone}` : '',
       event.notes || '',
     ].filter(Boolean).join('\n');
     const icsContent = buildAppointmentIcs({
@@ -93,7 +93,7 @@ export function AppointmentScreen({ navigation, route }: ScreenProps<'Appointmen
       <Button
         variant="secondary"
         testID="export-ics"
-        title="\u0412 \u043a\u0430\u043b\u0435\u043d\u0434\u0430\u0440\u044c iPhone (.ics)"
+        title="В календарь iPhone (.ics)"
         disabled={busy}
         onPress={exportToCalendarIcs}
       />

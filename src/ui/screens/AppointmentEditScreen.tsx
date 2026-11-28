@@ -110,7 +110,7 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
 
   const syncWithCalendar = () => {
     if (!start) {
-      throw new UserError('\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0432\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0432\u0440\u0435\u043c\u044f \u0437\u0430\u043f\u0438\u0441\u0438 (или вв\u0435\u0434\u0438\u0442\u0435 ег\u043e в в\u0438\u0434\u0435 ЧЧ:ММ).');
+      throw new UserError('Сначала выберите время записи (или введите его в виде ЧЧ:ММ).');
     }
     if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return;
     const selectedClient = data.clients.find((c) => c.id === clientId);
@@ -119,11 +119,11 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
     const summary =
       [selectedClient?.name, service?.name].filter(Boolean).join(' - ') ||
       item?.event.title ||
-      '\u0417\u0430\u043f\u0438\u0441\u044c AK Studio';
+      'Запись AK Studio';
     const desc = [
-      service?.name ? `\u0423\u0441\u043b\u0443\u0433\u0430: ${service.name}` : '',
-      `\u0414\u043b\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0441\u0442\u044c: ${activeDur} \u043c\u0438\u043d`,
-      selectedClient?.phone ? `\u0422\u0435\u043b.: ${selectedClient.phone}` : '',
+      service?.name ? `Услуга: ${service.name}` : '',
+      `Длительность: ${activeDur} мин`,
+      selectedClient?.phone ? `Тел.: ${selectedClient.phone}` : '',
     ]
       .filter(Boolean)
       .join('\n');
@@ -202,7 +202,7 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
           <Button
             variant="secondary"
             testID="sync-calendar"
-            title="\u0421\u0438\u043d\u0445\u0440\u043e\u043d\u0438\u0437\u0430\u0446\u0438\u044f \u0441 \u043a\u0430\u043b\u0435\u043d\u0434\u0430\u0440\u0435\u043c"
+            title="Синхронизация с календарем"
             disabled={busy}
             onPress={() => run(async () => syncWithCalendar())}
           />
@@ -314,7 +314,7 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
             placeholder="14:15"
           />
           <Field
-            label="\u0412\u0440\u0435\u043c\u044f / \u0434\u043b\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0441\u0442\u044c \u0432\u0440\u0443\u0447\u043d\u0443\u044e (мин)"
+            label="Время / длительность вручную (мин)"
             testID="custom-duration-input"
             value={customDurationText}
             onChangeText={setCustomDurationText}
@@ -322,7 +322,7 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
             placeholder={String(duration || settings.slotStepMin || 60)}
           />
           <Field
-            label="\u0428\u0430\u0433 \u043c\u0435\u0436\u0434\u0443 \u0437\u0430\u043f\u0438\u0441\u044f\u043c\u0438 \u0432\u0440\u0443\u0447\u043d\u0443\u044e (мин)"
+            label="Шаг между записями вручную (мин)"
             testID="custom-step-input"
             value={customStepText}
             onChangeText={setCustomStepText}
@@ -330,7 +330,7 @@ export function AppointmentEditScreen({ navigation, route }: ScreenProps<'Appoin
             placeholder={String(settings.slotStepMin)}
           />
           <Hint>
-            {`\u0421\u0435\u0439\u0447\u0430\u0441: д\u043b\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0441\u0442\u044c ${effectiveDurationMin || duration || settings.slotStepMin} мин, ш\u0430\u0433 с\u0435\u0442\u043a\u0438 ${effectiveStepMin} мин.`}
+            {`Сейчас: длительность ${effectiveDurationMin || duration || settings.slotStepMin} мин, шаг сетки ${effectiveStepMin} мин.`}
           </Hint>
           <Card>
             <SectionTitle>Занято в этот день</SectionTitle>
