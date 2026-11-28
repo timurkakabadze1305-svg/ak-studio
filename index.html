@@ -36,7 +36,7 @@
     <noscript>Для работы приложения «AK Studio» включите JavaScript в браузере.</noscript>
     <!-- The root element for your Expo app. -->
     <div id="root"></div>
-  <script src="./_expo/static/js/web/index-47e04c7765c771c1a1a2fa78a74ba9b9.js" defer></script>
+  <script src="./_expo/static/js/web/index-4e29d270ef762e2368045de2d43958ca.js" defer></script>
 
   <script>
     (function () {
@@ -130,6 +130,9 @@
             if (document.visibilityState === 'visible') {
               reg.update().catch(function () {});
             }
+          });
+          window.addEventListener('pageshow', function () {
+            reg.update().catch(function () {});
           });
         }).catch(function (err) {
           console.warn('Service Worker не зарегистрирован:', err);

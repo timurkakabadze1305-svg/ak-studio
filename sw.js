@@ -1,8 +1,8 @@
 /* Service Worker для офлайн-работы PWA «AK Studio» (без CDN). */
-const CACHE_NAME = 'ak-studio-pwa-f40641bd50ba';
+const CACHE_NAME = 'ak-studio-pwa-0de88594ff25';
 const PRECACHE_URLS = [
   "./",
-  "./_expo/static/js/web/index-47e04c7765c771c1a1a2fa78a74ba9b9.js",
+  "./_expo/static/js/web/index-4e29d270ef762e2368045de2d43958ca.js",
   "./assets/node_modules/@react-navigation/elements/lib/module/assets/back-icon-mask.0a328cd9c1afd0afe8e3b1ec5165b1b4.png",
   "./assets/node_modules/@react-navigation/elements/lib/module/assets/back-icon.35ba0eaec5a4f5ed12ca16fabeae451d.png",
   "./assets/node_modules/@react-navigation/elements/lib/module/assets/clear-icon.c94f6478e7ae0cdd9f15de1fcb9e5e55.png",
@@ -83,16 +83,111 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
+self.addEventListener('push', (event) => {
+  let payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch {
+      try {
+        payload = { body: event.data.text() };
+      } catch {
+        payload = {};
+      }
+    }
+  }
+
+  const title = typeof payload.title === 'string' && payload.title.trim() ? payload.title.trim() : 'AK Studio';
+  const body =
+    typeof payload.body === 'string' && payload.body.trim()
+      ? payload.body.trim()
+      : 'Новое напоминание или онлайн-запись';
+  const tag = typeof payload.tag === 'string' && payload.tag.trim() ? payload.tag.trim() : 'ak-push-' + Date.now();
+  const data = Object.assign(
+    {},
+    payload.data && typeof payload.data === 'object' ? payload.data : {},
+    {
+      url: typeof payload.url === 'string' && payload.url.trim() ? payload.url.trim() : './',
+      type: payload.type || 'push',
+    },
+  );
+
+  const showPromise = self.registration.showNotification(title, {
+    body,
+    tag,
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-192.png',
+    vibrate: [200, 100, 200],
+    renotify: true,
+    silent: Boolean(payload.silent),
+    data,
+  });
+
+  const notifyClientsPromise = self.clients
+    .matchAll({ type: 'window', includeUncontrolled: true })
+    .then((clients) => {
+      for (const client of clients) {
+        try {
+          client.postMessage({ type: 'PUSH_RECEIVED', payload: Object.assign({ title, body, tag }, payload, { data }) });
+        } catch {}
+      }
+    })
+    .catch(() => undefined);
+
+  event.waitUntil(Promise.all([showPromise, notifyClientsPromise]));
+});
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        const appKey = event.oldSubscription && event.oldSubscription.options
+          ? event.oldSubscription.options.applicationServerKey
+          : null;
+        if (appKey && self.registration.pushManager) {
+          await self.registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: appKey,
+          });
+        }
+      } catch {}
+      try {
+        const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of clients) {
+          client.postMessage({ type: 'PUSH_SUBSCRIPTION_CHANGED' });
+        }
+      } catch {}
+    })(),
+  );
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const payload = event.notification.data;
+  const payload = event.notification.data && typeof event.notification.data === 'object' ? event.notification.data : {};
+
+  let targetUrl = typeof payload.url === 'string' && payload.url.trim() ? payload.url.trim() : './';
+  if (targetUrl === './' && (payload.kind || payload.eventKey || payload.bookingId)) {
+    const params = new URLSearchParams();
+    if (payload.kind) params.set('openKind', String(payload.kind));
+    if (payload.eventKey) params.set('openEventKey', String(payload.eventKey));
+    if (payload.bookingId) params.set('bookingId', String(payload.bookingId));
+    const qs = params.toString();
+    if (qs) targetUrl = './?' + qs;
+  }
+
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
-        client.postMessage({ type: 'NOTIFICATION_CLICK', payload });
-        if ('focus' in client) return client.focus();
+        if (client.url && new URL(client.url).origin === self.location.origin) {
+          try {
+            client.postMessage({ type: 'NOTIFICATION_CLICK', payload });
+          } catch {}
+          if ('focus' in client) return client.focus();
+        }
       }
-      if (self.clients.openWindow) return self.clients.openWindow('./');
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(new URL(targetUrl, self.registration.scope).href);
+      }
       return undefined;
     }),
   );
