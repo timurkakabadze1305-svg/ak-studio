@@ -1,4 +1,4 @@
-/** Синтез сигнала в стиле ICQ через Web Audio API и проверка напоминаний каждые 15 сек. */
+/** Синтез классического двухсложного сигнала в стиле ICQ через Web Audio API. */
 import type { AppServices } from './app';
 
 let audioCtx: AudioContext | null = null;
@@ -41,7 +41,7 @@ export function installIcqGestureUnlock(): () => void {
   };
 }
 
-/** Характерный двухсложный сигнал "о-оу!" в стиле ICQ. */
+/** Классический двухсложный "а-оу!" в стиле ICQ. */
 export function playIcqSound(): void {
   try {
     const ctx = getAudioContext();
@@ -49,60 +49,60 @@ export function playIcqSound(): void {
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     const now = ctx.currentTime;
 
-    // Слог 1 ("О-"): мягкий подъём тона с формантным фильтром
+    // Слог 1 ("А-"): короткий мягкий подъём
     const osc1 = ctx.createOscillator();
-    const harm1 = ctx.createOscillator();
-    const filter1 = ctx.createBiquadFilter();
+    const f1a = ctx.createBiquadFilter();
+    const f1b = ctx.createBiquadFilter();
     const gain1 = ctx.createGain();
     osc1.type = 'sawtooth';
-    osc1.frequency.setValueAtTime(490, now);
-    osc1.frequency.exponentialRampToValueAtTime(670, now + 0.12);
-    harm1.type = 'sine';
-    harm1.frequency.setValueAtTime(980, now);
-    harm1.frequency.exponentialRampToValueAtTime(1340, now + 0.12);
-    filter1.type = 'bandpass';
-    filter1.frequency.setValueAtTime(1150, now);
-    filter1.frequency.exponentialRampToValueAtTime(1550, now + 0.12);
-    filter1.Q.setValueAtTime(2.6, now);
-    gain1.gain.setValueAtTime(0.001, now);
-    gain1.gain.linearRampToValueAtTime(0.24, now + 0.025);
-    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.145);
-    osc1.connect(filter1);
-    harm1.connect(filter1);
-    filter1.connect(gain1);
+    osc1.frequency.setValueAtTime(540, now);
+    osc1.frequency.exponentialRampToValueAtTime(690, now + 0.115);
+    f1a.type = 'bandpass';
+    f1a.frequency.setValueAtTime(820, now);
+    f1a.frequency.exponentialRampToValueAtTime(1020, now + 0.115);
+    f1a.Q.setValueAtTime(3.4, now);
+    f1b.type = 'bandpass';
+    f1b.frequency.setValueAtTime(1320, now);
+    f1b.frequency.exponentialRampToValueAtTime(1650, now + 0.115);
+    f1b.Q.setValueAtTime(3.2, now);
+    gain1.gain.setValueAtTime(0.0008, now);
+    gain1.gain.linearRampToValueAtTime(0.32, now + 0.02);
+    gain1.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
+    osc1.connect(f1a);
+    osc1.connect(f1b);
+    f1a.connect(gain1);
+    f1b.connect(gain1);
     gain1.connect(ctx.destination);
     osc1.start(now);
-    harm1.start(now);
-    osc1.stop(now + 0.15);
-    harm1.stop(now + 0.15);
+    osc1.stop(now + 0.135);
 
-    // Слог 2 ("-оу!"): характерный нисходящий изгиб
-    const t2 = now + 0.145;
+    // Слог 2 ("-оу!"): открытый вокальный спад с округлением
+    const t2 = now + 0.125;
     const osc2 = ctx.createOscillator();
-    const harm2 = ctx.createOscillator();
-    const filter2 = ctx.createBiquadFilter();
+    const f2a = ctx.createBiquadFilter();
+    const f2b = ctx.createBiquadFilter();
     const gain2 = ctx.createGain();
     osc2.type = 'sawtooth';
-    osc2.frequency.setValueAtTime(710, t2);
-    osc2.frequency.exponentialRampToValueAtTime(385, t2 + 0.24);
-    harm2.type = 'sine';
-    harm2.frequency.setValueAtTime(1420, t2);
-    harm2.frequency.exponentialRampToValueAtTime(770, t2 + 0.24);
-    filter2.type = 'bandpass';
-    filter2.frequency.setValueAtTime(1600, t2);
-    filter2.frequency.exponentialRampToValueAtTime(720, t2 + 0.24);
-    filter2.Q.setValueAtTime(2.8, t2);
-    gain2.gain.setValueAtTime(0.001, t2);
-    gain2.gain.linearRampToValueAtTime(0.28, t2 + 0.025);
-    gain2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.27);
-    osc2.connect(filter2);
-    harm2.connect(filter2);
-    filter2.connect(gain2);
+    osc2.frequency.setValueAtTime(655, t2);
+    osc2.frequency.exponentialRampToValueAtTime(435, t2 + 0.23);
+    f2a.type = 'bandpass';
+    f2a.frequency.setValueAtTime(760, t2);
+    f2a.frequency.exponentialRampToValueAtTime(520, t2 + 0.23);
+    f2a.Q.setValueAtTime(3.6, t2);
+    f2b.type = 'bandpass';
+    f2b.frequency.setValueAtTime(1280, t2);
+    f2b.frequency.exponentialRampToValueAtTime(840, t2 + 0.23);
+    f2b.Q.setValueAtTime(3.0, t2);
+    gain2.gain.setValueAtTime(0.0008, t2);
+    gain2.gain.linearRampToValueAtTime(0.36, t2 + 0.022);
+    gain2.gain.exponentialRampToValueAtTime(0.0008, t2 + 0.255);
+    osc2.connect(f2a);
+    osc2.connect(f2b);
+    f2a.connect(gain2);
+    f2b.connect(gain2);
     gain2.connect(ctx.destination);
     osc2.start(t2);
-    harm2.start(t2);
-    osc2.stop(t2 + 0.28);
-    harm2.stop(t2 + 0.28);
+    osc2.stop(t2 + 0.265);
   } catch {}
 }
 
