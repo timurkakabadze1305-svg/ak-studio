@@ -36,7 +36,7 @@
     <noscript>Для работы приложения «AK Studio» включите JavaScript в браузере.</noscript>
     <!-- The root element for your Expo app. -->
     <div id="root"></div>
-  <script src="./_expo/static/js/web/index-4e29d270ef762e2368045de2d43958ca.js" defer></script>
+  <script src="./_expo/static/js/web/index-f5de0a5e9a8e596b0bb5760c34595b10.js" defer></script>
 
   <script>
     (function () {
@@ -106,7 +106,13 @@
         });
       }
 
+      var hadController = Boolean(navigator.serviceWorker.controller);
       navigator.serviceWorker.addEventListener('controllerchange', function () {
+        // Первичное подключение Service Worker (clients.claim) не должно перезагружать экран посреди работы.
+        if (!hadController) {
+          hadController = true;
+          return;
+        }
         if (refreshing) return;
         refreshing = true;
         window.location.reload();
