@@ -109,9 +109,12 @@ export async function checkDueRemindersAndRing(services: AppServices): Promise<b
       const offsets = item.appointment?.reminderOffsetsMin && item.appointment.reminderOffsetsMin.length
         ? item.appointment.reminderOffsetsMin
         : settings.reminderRules.filter((r) => r.enabled).map((r) => {
-            const amt = Math.max(0, Number(r.amount) || 0);
-            if (r.unit === 'day') return amt * 1440;
-            if (r.unit === 'hour') return amt * 60;
+            const rec = r as unknown as Record<string, unknown>;
+            if (typeof rec.offsetMin === 'number') return rec.offsetMin;
+            if (typeof rec.minutes === 'number') return rec.minutes;
+            const amt = Math.max(0, Number(rec.amount) || 0);
+            if (rec.unit === 'day') return amt * 1440;
+            if (rec.unit === 'hour') return amt * 60;
             return amt;
           });
       for (const offsetMin of offsets) {
