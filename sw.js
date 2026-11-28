@@ -1,8 +1,8 @@
 /* Service Worker для офлайн-работы PWA «AK Studio» (без CDN). */
-const CACHE_NAME = 'ak-studio-pwa-ea2b40908394';
+const CACHE_NAME = 'ak-studio-pwa-d7759040136f';
 const PRECACHE_URLS = [
   "./",
-  "./_expo/static/js/web/index-f5de0a5e9a8e596b0bb5760c34595b10.js",
+  "./_expo/static/js/web/index-c389ce1b9a6a66938e0ee93e2cbc1d84.js",
   "./assets/node_modules/@react-navigation/elements/lib/module/assets/back-icon-mask.0a328cd9c1afd0afe8e3b1ec5165b1b4.png",
   "./assets/node_modules/@react-navigation/elements/lib/module/assets/back-icon.35ba0eaec5a4f5ed12ca16fabeae451d.png",
   "./assets/node_modules/@react-navigation/elements/lib/module/assets/clear-icon.c94f6478e7ae0cdd9f15de1fcb9e5e55.png",
@@ -23,6 +23,7 @@ const PRECACHE_URLS = [
   "./index.html",
   "./manifest.json",
   "./metadata.json",
+  "./sounds/icq-uh-oh.mp3",
   "./sql-wasm.wasm"
 ];
 
@@ -112,16 +113,21 @@ self.addEventListener('push', (event) => {
     },
   );
 
-  const showPromise = self.registration.showNotification(title, {
+  const notifOptions = {
     body,
     tag,
     icon: './icons/icon-192.png',
     badge: './icons/icon-192.png',
+    sound: './sounds/icq-uh-oh.mp3',
     vibrate: [200, 100, 200],
     renotify: true,
-    silent: Boolean(payload.silent),
     data,
-  });
+  };
+  if (payload.silent === true) {
+    notifOptions.silent = true;
+  }
+
+  const showPromise = self.registration.showNotification(title, notifOptions);
 
   const notifyClientsPromise = self.clients
     .matchAll({ type: 'window', includeUncontrolled: true })
