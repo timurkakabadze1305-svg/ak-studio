@@ -125,13 +125,51 @@ export function playIcqSound(): void {
 }
 const NOTIFIED_KEY = 'ak_studio_icq_notified_v1';
 
+export interface DueReminderAlert {
+  id: string;
+  kind: 'client' | 'master';
+  eventKey: string;
+  title: string;
+  subtitle: string;
+  offsetMin: number;
+  triggeredAt: number;
+}
+
+type ReminderListener = (alerts: DueReminderAlert[]) => void;
+
+let pendingAlerts: DueReminderAlert[] = [];
+const listeners = new Set<ReminderListener>();
+
+function emitAlerts(): void {
+  const snapshot = pendingAlerts.slice();
+  for (const fn of listeners) {
+    try { fn(snapshot); } catch {}
+  }
+}
+
+export function subscribeDueReminders(fn: ReminderListener): () => void {
+  listeners.add(fn);
+  try { fn(pendingAlerts.slice()); } catch {}
+  return () => { listeners.delete(fn); };
+}
+
+export function dismissDueReminder(id: string): void {
+  pendingAlerts = pendingAlerts.filter((a) => a.id !== id);
+  emitAlerts();
+}
+
+export function clearDueReminders(): void {
+  pendingAlerts = [];
+  emitAlerts();
+}
+
 function loadNotifiedSet(): Set<string> {
   try {
     if (typeof localStorage === 'undefined') return new Set();
     const raw = localStorage.getItem(NOTIFIED_KEY);
     if (!raw) return new Set();
     const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? new Set(arr.slice(-300)) : new Set();
+    return Array.isArray(arr) ? new Set(arr.slice(-400)) : new Set();
   } catch {
     return new Set();
   }
@@ -140,8 +178,25 @@ function loadNotifiedSet(): Set<string> {
 function saveNotifiedSet(set: Set<string>): void {
   try {
     if (typeof localStorage === 'undefined') return;
-    localStorage.setItem(NOTIFIED_KEY, JSON.stringify(Array.from(set).slice(-300)));
+    localStorage.setItem(NOTIFIED_KEY, JSON.stringify(Array.from(set).slice(-400)));
   } catch {}
+}
+
+function ruleToMinutes(rule: unknown): number {
+  if (!rule || typeof rule !== 'object') return 0;
+  const rec = rule as Record<string, unknown>;
+  if (typeof rec.offsetMin === 'number') return rec.offsetMin;
+  if (typeof rec.minutes === 'number') return rec.minutes;
+  const amt = Math.max(0, Number(rec.amount) || 0);
+  if (rec.unit === 'day') return amt * 1440;
+  if (rec.unit === 'hour') return amt * 60;
+  return amt;
+}
+
+function formatTimeHm(date: Date): string {
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return hh + ':' + mm;
 }
 
 export async function checkDueRemindersAndRing(services: AppServices): Promise<boolean> {
@@ -149,40 +204,113 @@ export async function checkDueRemindersAndRing(services: AppServices): Promise<b
     const settings = await services.store.getSettings();
     const now = services.now();
     const nowMs = now.getTime();
-    const items = await services.agenda.list(new Date(nowMs - 2 * 60_000), new Date(nowMs + 7 * 86_400_000));
+    const items = await services.agenda.list(new Date(nowMs - 5 * 60_000), new Date(nowMs + 7 * 86_400_000));
     const notified = loadNotifiedSet();
+    const newlyAdded: DueReminderAlert[] = [];
     let triggered = false;
+
+    const enabledRules = Array.isArray(settings.reminderRules)
+      ? settings.reminderRules.filter((r) => Boolean((r as { enabled?: boolean }).enabled))
+      : [];
+
+    const clientOffsets = enabledRules
+      .filter((r) => {
+        const rec = r as unknown as Record<string, unknown>;
+        return rec.kind === 'client' || rec.target === 'client' || rec.channel === 'client';
+      })
+      .map(ruleToMinutes)
+      .filter((m) => m > 0);
+
+    const masterOffsets = enabledRules
+      .filter((r) => {
+        const rec = r as unknown as Record<string, unknown>;
+        return rec.kind === 'master' || rec.target === 'master' || !rec.kind;
+      })
+      .map(ruleToMinutes)
+      .filter((m) => m > 0);
+
+    const effectiveMasterOffsets =
+      itemOffsetsOrDefault(masterOffsets, [60]);
+    const effectiveClientOffsets =
+      clientOffsets.length > 0 ? clientOffsets : [1440];
+
     for (const item of items) {
-      const offsets = item.appointment?.reminderOffsetsMin && item.appointment.reminderOffsetsMin.length
-        ? item.appointment.reminderOffsetsMin
-        : settings.reminderRules.filter((r) => r.enabled).map((r) => {
-            const rec = r as unknown as Record<string, unknown>;
-            if (typeof rec.offsetMin === 'number') return rec.offsetMin;
-            if (typeof rec.minutes === 'number') return rec.minutes;
-            const amt = Math.max(0, Number(rec.amount) || 0);
-            if (rec.unit === 'day') return amt * 1440;
-            if (rec.unit === 'hour') return amt * 60;
-            return amt;
-          });
-      for (const offsetMin of offsets) {
-        if (!offsetMin || offsetMin <= 0) continue;
-        const triggerMs = item.event.start.getTime() - offsetMin * 60_000;
+      const startMs = item.event.start.getTime();
+      const timeStr = formatTimeHm(item.event.start);
+      const clientName = item.client?.name || item.event.title || 'лиент';
+      const serviceName = item.service?.name ? ' · ' + item.service.name : '';
+
+      // 1) апоминание мастеру о скорой записи
+      const customOffsets =
+        item.appointment?.reminderOffsetsMin && item.appointment.reminderOffsetsMin.length
+          ? item.appointment.reminderOffsetsMin.filter((m) => m > 0)
+          : effectiveMasterOffsets;
+
+      for (const offsetMin of customOffsets) {
+        const triggerMs = startMs - offsetMin * 60_000;
         const diffMs = nowMs - triggerMs;
-        if (diffMs >= 0 && diffMs <= 90_000) {
-          const tag = item.event.id + ':' + String(offsetMin) + ':' + String(triggerMs);
+        if (diffMs >= 0 && diffMs <= 120_000) {
+          const tag = 'master:' + item.event.key + ':' + String(offsetMin) + ':' + String(triggerMs);
           if (!notified.has(tag)) {
             notified.add(tag);
             triggered = true;
+            newlyAdded.push({
+              id: tag,
+              kind: 'master',
+              eventKey: item.event.key,
+              title: 'Скоро запись: ' + timeStr + ' — ' + clientName,
+              subtitle: 'ерез ' + String(offsetMin) + ' мин' + serviceName,
+              offsetMin,
+              triggeredAt: nowMs,
+            });
+          }
+        }
+      }
+
+      // 2) апоминание клиенту (если ещё не отправлено)
+      const alreadySent = Boolean(item.appointment?.reminderSentAt);
+      if (!alreadySent) {
+        for (const offsetMin of effectiveClientOffsets) {
+          const triggerMs = startMs - offsetMin * 60_000;
+          const diffMs = nowMs - triggerMs;
+          if (diffMs >= 0 && diffMs <= 120_000) {
+            const tag = 'client:' + item.event.key + ':' + String(offsetMin) + ':' + String(triggerMs);
+            if (!notified.has(tag)) {
+              notified.add(tag);
+              triggered = true;
+              newlyAdded.push({
+                id: tag,
+                kind: 'client',
+                eventKey: item.event.key,
+                title: 'апомнить клиенту: ' + clientName,
+                subtitle: 'апись в ' + timeStr + serviceName,
+                offsetMin,
+                triggeredAt: nowMs,
+              });
+            }
           }
         }
       }
     }
+
     if (triggered) {
       saveNotifiedSet(notified);
       playIcqSound();
+      if (newlyAdded.length > 0) {
+        const existingIds = new Set(pendingAlerts.map((a) => a.id));
+        const uniqueNew = newlyAdded.filter((a) => !existingIds.has(a.id));
+        if (uniqueNew.length > 0) {
+          pendingAlerts = [...uniqueNew, ...pendingAlerts].slice(0, 8);
+          emitAlerts();
+        }
+      }
     }
     return triggered;
   } catch {
     return false;
   }
+}
+
+function itemOffsetsOrDefault(list: number[], fallback: number[]): number[] {
+  return list.length > 0 ? list : fallback;
 }
