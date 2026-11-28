@@ -9,6 +9,7 @@ import { DEFAULT_TEMPLATE, REMINDER_CHANNELS } from '../../domain/defaults';
 import { newId } from '../../domain/id';
 import { findUnknownPlaceholders, PLACEHOLDERS, renderTemplate } from '../../domain/template';
 import type { Settings } from '../../domain/types';
+import { playIcqSound } from '../../services/icqSound';
 import { buildSettings, newRuleForm, OFFSET_UNITS, toRuleForm, type RuleForm } from '../../services/settingsForm';
 import { CalendarPicker } from '../CalendarPicker';
 import {
@@ -32,6 +33,7 @@ export function SettingsScreen() {
   const [draft, setDraft] = useState<Settings>(settings);
   const [rules, setRules] = useState<RuleForm[]>(() => settings.reminderRules.map(toRuleForm));
   const [saved, setSaved] = useState(false);
+  const [updateCheckMsg, setUpdateCheckMsg] = useState<string | null>(null);
 
   // Настройки могли измениться не здесь (восстановление из копии) — форма перечитывает их.
   const stored = formFields(settings);
@@ -53,6 +55,31 @@ export function SettingsScreen() {
     };
   }, []);
 
+  const checkForUpdatesNow = async () => {
+    setUpdateCheckMsg("\u041f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u043c \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f...");
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      setUpdateCheckMsg("\u041e\u0431\u043d\u043e\u0432\u043b\u044f\u0435\u043c \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0443...");
+      if (typeof window !== 'undefined') window.location.reload();
+      return;
+    }
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (!reg) {
+        setUpdateCheckMsg("\u041e\u0431\u043d\u043e\u0432\u043b\u044f\u0435\u043c \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0443...");
+        if (typeof window !== 'undefined') window.location.reload();
+        return;
+      }
+      await reg.update();
+      if (reg.waiting) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        setUpdateCheckMsg("\u041d\u0430\u0439\u0434\u0435\u043d\u0430 \u043d\u043e\u0432\u0430\u044f \u0432\u0435\u0440\u0441\u0438\u044f, \u043f\u0440\u0438\u043c\u0435\u043d\u044f\u0435\u043c...");
+        return;
+      }
+      setUpdateCheckMsg("\u0423 \u0432\u0430\u0441 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0430 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u044f\u044f \u0432\u0435\u0440\u0441\u0438\u044f.");
+    } catch {
+      setUpdateCheckMsg("\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u0441\u0435\u0442\u044c.");
+    }
+  };
   const change = (patch: Partial<Settings>) => {
     setDraft((d) => ({ ...d, ...patch }));
     setSaved(false);
@@ -297,6 +324,13 @@ export function SettingsScreen() {
           </>
         ) : null}
         <Button compact variant="secondary" title="Настройки приложения в телефоне" onPress={() => permission(() => services.system.openAppSettings())} />
+      </Card>
+
+      <SectionTitle>{"\u0417\u0432\u0443\u043a \u0438 \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f"}</SectionTitle>
+      <Card>
+        <Button compact variant="secondary" testID="test-icq-sound" title={"\u041f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u0437\u0432\u0443\u043a (ICQ)"} onPress={() => playIcqSound()} />
+        <Button compact variant="secondary" testID="check-updates-btn" title={"\u041f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f"} disabled={busy} onPress={() => run(async () => checkForUpdatesNow())} />
+        {updateCheckMsg ? <Hint>{updateCheckMsg}</Hint> : null}
       </Card>
 
       <SectionTitle>О приложении</SectionTitle>
