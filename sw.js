@@ -1,8 +1,8 @@
 /* Service Worker для офлайн-работы PWA «AK Studio» (без CDN). */
-const CACHE_NAME = 'ak-studio-pwa-6510efd26d59';
+const CACHE_NAME = 'ak-studio-pwa-9bcedae82d04';
 const PRECACHE_URLS = [
   "./",
-  "./_expo/static/js/web/index-6183e4b8e1397c1bc007f3769b0b88cd.js",
+  "./_expo/static/js/web/index-e2b263d8a8ba4642921535dabbb1d398.js",
   "./assets/node_modules/@react-navigation/elements/lib/module/assets/back-icon-mask.0a328cd9c1afd0afe8e3b1ec5165b1b4.png",
   "./assets/node_modules/@react-navigation/elements/lib/module/assets/back-icon.35ba0eaec5a4f5ed12ca16fabeae451d.png",
   "./assets/node_modules/@react-navigation/elements/lib/module/assets/clear-icon.c94f6478e7ae0cdd9f15de1fcb9e5e55.png",
